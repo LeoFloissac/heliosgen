@@ -20,6 +20,7 @@ import "@xyflow/react/dist/style.css";
 
 import { useWorkflowStore, NodeData } from "@/lib/store";
 import { VIDEO_MODELS } from "@/lib/modelConfig";
+import SlideNode from "@/components/nodes/SlideNode";
 import CuttableEdge from "@/components/edges/CuttableEdge";
 import { topoSort, resolveInputs } from "@/lib/executor";
 import { NODE_SIZE, FALLBACK_SIZE, getLastNodeSettings, getDefaultNodeSize } from "@/lib/nodeTypes";
@@ -66,6 +67,7 @@ const nodeTypes = {
   imageInputNode: ImageInputNode,
   videoInputNode: VideoInputNode,
   generateNode: GenerateNode,
+  slideNode: SlideNode,
   videoGeneratorNode: VideoGeneratorNode,
   assistantNode: AssistantNode,
   groupNode: GroupNode,
@@ -156,6 +158,7 @@ function nodeLabel(type: string, existingNodes: Node<NodeData>[]): string {
     imageInputNode: "IMAGE",
     promptNode: "TEXT",
     generateNode: "IMAGE GEN",
+    slideNode: "SLIDE",
     videoGeneratorNode: "VIDEO GEN",
     assistantNode: "ASSISTANT",
   };
@@ -1231,6 +1234,61 @@ export default function WorkflowCanvas() {
 
           if (!imageUrl) throw new Error("Timed out waiting for generation result");
           updateNodeData(nodeId, { status: "done", imageUrl });
+          push(`[${node.id}] done`);
+        } catch (e: unknown) {
+          const msg = e instanceof Error ? e.message : String(e);
+          updateNodeData(nodeId, { status: "error", errorMsg: msg });
+          push(`[${node.id}] error: ${msg}`, false);
+        }
+      }
+
+      // ── Slide (carousel text burnt onto the image) ─────────────────────────
+      if (node.type === "slideNode") {
+        const title = (node.data.title as string | undefined)?.trim();
+        if (!title) {
+          push(`[${node.id}] skipped — no title`, false);
+          continue;
+        }
+
+        // Its image was very likely produced earlier in this same run, so read
+        // the store rather than the snapshot this loop started with.
+        const fresh = useWorkflowStore.getState().nodes;
+        const urlFor = (handle: string) => {
+          const edge = edges.find((e) => e.target === nodeId && e.targetHandle === handle);
+          const src = edge && fresh.find((n) => n.id === edge.source);
+          return src ? ((src.data.imageUrl ?? src.data.r2Url) as string | undefined) : undefined;
+        };
+
+        const slideImage = urlFor("image");
+        if (!slideImage) {
+          push(`[${node.id}] skipped — no image connected`, false);
+          continue;
+        }
+
+        if (debugMode) {
+          console.log(`[DEBUG] slideNode=${node.id}`, { imageUrl: slideImage, title });
+          push(`[DEBUG] ${node.id} — logged to console`);
+          continue;
+        }
+
+        push(`[${node.id}] composing slide…`);
+        updateNodeData(nodeId, { status: "running", errorMsg: undefined });
+
+        try {
+          const res = await fetch("/api/compose-slide", {
+            method: "POST",
+            headers: authHeaders(token),
+            body: JSON.stringify({
+              imageUrl: slideImage,
+              assetUrl: urlFor("asset"),
+              title,
+              subtitle: node.data.subtitle,
+              hook: node.data.hook ?? false,
+            }),
+          });
+          const result = await res.json();
+          if (!res.ok) throw new Error(result.error ?? "Compose failed");
+          updateNodeData(nodeId, { status: "done", slideUrl: result.cdnUrl, imageUrl: result.cdnUrl });
           push(`[${node.id}] done`);
         } catch (e: unknown) {
           const msg = e instanceof Error ? e.message : String(e);

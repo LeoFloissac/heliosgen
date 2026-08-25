@@ -1,6 +1,7 @@
 import type { Node, Edge } from "@xyflow/react";
 import type { NodeData } from "./store";
 import { edgeStyle } from "./edgeStyles";
+import type { CarouselPlan } from "./carouselPlan";
 
 // ── UGC starter: 4× Image Gen → 4× Video Gen ─────────────────────────────────
 // Two independent columns, each stacked vertically:
@@ -264,5 +265,132 @@ export function makeUGCTemplate(): {
     nodes,
     edges,
     nodeCounters: { promptNode: 8, generateNode: 4, videoGeneratorNode: 4, imageInputNode: 1 },
+  };
+}
+
+// ── Carousel: per slide, a prompt → image gen → slide (text burnt in) ────────
+//
+//   T1   T2   T3   …     ← y=-430  (image prompt above its image gen)
+//   IG1  IG2  IG3  …     ← y=0
+//   SL1  SL2  SL3  …     ← y=560   (slide node: title/subtitle over the image)
+//
+// The brand asset sits on the left as an empty image input — drop a PNG on it —
+// and is wired to whichever slides the plan flagged. The caption rides along in
+// a text node so it stays with the workflow that produced it.
+
+const CAROUSEL_STRIDE_X = 380;
+
+export function makeCarouselTemplate(plan: CarouselPlan): {
+  nodes: Node<NodeData>[];
+  edges: Edge[];
+  nodeCounters: Record<string, number>;
+} {
+  const nodes: Node<NodeData>[] = [];
+  const edges: Edge[] = [];
+  const assetId = "car-asset";
+  let assetUsed = false;
+
+  plan.slides.forEach((slide, i) => {
+    const x = i * CAROUSEL_STRIDE_X;
+    const promptId = `car-pt-${i + 1}`;
+    const genId = `car-ig-${i + 1}`;
+    const slideId = `car-sl-${i + 1}`;
+
+    nodes.push({
+      id: promptId,
+      type: "promptNode",
+      position: { x, y: -430 },
+      style: { width: 260, height: 390 },
+      data: { label: `Text #${i + 1}`, status: "idle", prompt: slide.imagePrompt },
+    });
+
+    nodes.push({
+      id: genId,
+      type: "generateNode",
+      position: { x, y: 0 },
+      style: { width: 320, height: 220 },
+      data: {
+        label: `Image Generator #${i + 1}`,
+        status: "idle",
+        model: "gpt-image-2",
+        aspectRatio: "4:3",
+        quality: "1k",
+      },
+    });
+
+    nodes.push({
+      id: slideId,
+      type: "slideNode",
+      position: { x, y: 560 },
+      style: { width: 320, height: 420 },
+      data: {
+        label: `Slide #${i + 1}`,
+        status: "idle",
+        title: slide.title,
+        subtitle: slide.subtitle,
+        hook: slide.hook,
+      },
+    });
+
+    edges.push({
+      id: `car-e-pt${i + 1}-ig${i + 1}`,
+      source: promptId,
+      target: genId,
+      targetHandle: "prompt",
+      animated: false,
+      style: edgeStyle("prompt"),
+    });
+
+    edges.push({
+      id: `car-e-ig${i + 1}-sl${i + 1}`,
+      source: genId,
+      target: slideId,
+      targetHandle: "image",
+      animated: false,
+      style: edgeStyle("image"),
+    });
+
+    if (slide.asset) {
+      assetUsed = true;
+      edges.push({
+        id: `car-e-asset-sl${i + 1}`,
+        source: assetId,
+        target: slideId,
+        targetHandle: "asset",
+        animated: false,
+        style: edgeStyle("image"),
+      });
+    }
+  });
+
+  if (assetUsed) {
+    nodes.push({
+      id: assetId,
+      type: "imageInputNode",
+      position: { x: -380, y: 560 },
+      style: { width: 260 },
+      data: { label: "Brand asset", status: "idle" },
+    });
+  }
+
+  if (plan.caption) {
+    nodes.push({
+      id: "car-caption",
+      type: "promptNode",
+      position: { x: -380, y: -430 },
+      style: { width: 260, height: 390 },
+      data: { label: "Caption", status: "idle", prompt: plan.caption },
+    });
+  }
+
+  return {
+    nodes,
+    edges,
+    nodeCounters: {
+      promptNode: plan.slides.length + (plan.caption ? 1 : 0),
+      generateNode: plan.slides.length,
+      slideNode: plan.slides.length,
+      imageInputNode: assetUsed ? 1 : 0,
+    },
   };
 }

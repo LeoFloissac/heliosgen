@@ -38,6 +38,11 @@ export interface NodeData extends Record<string, unknown> {
   model?: string;
   aspectRatio?: string;
   duration?: number;
+  // slide node (carousel)
+  title?: string;
+  subtitle?: string;
+  hook?: boolean;           // opening slide: title only, centred
+  slideUrl?: string;
   // image (input or output)
   imageUrl?: string;
   inputImage?: string;      // base64 data URL — only kept while session is active

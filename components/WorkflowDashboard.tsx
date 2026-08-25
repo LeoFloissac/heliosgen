@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useWorkflowStore, Space } from "@/lib/store";
 import { makeUGCTemplate } from "@/lib/templates";
+import CarouselBriefModal from "@/components/CarouselBriefModal";
 import { timeAgo } from "@/lib/useSpaceSync";
 import { WorkflowHero } from "@/components/WorkflowHero";
 import DotCanvasBackground from "@/components/ui/DotCanvasBackground";
@@ -629,6 +630,8 @@ export default function WorkflowDashboard() {
     router.push(`/workflow/${id}`);
   };
 
+  const [carouselOpen, setCarouselOpen] = useState(false);
+
   const handleCreate = () => {
     createSpace(`Space ${spaces.length + 1}`);
     const newId = useWorkflowStore.getState().activeSpaceId;
@@ -713,10 +716,19 @@ export default function WorkflowDashboard() {
 
           <div style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>
             {user ? (
-              <button className="wsd-new-btn" onClick={handleCreate}>
-                <PlusIcon />
-                New workflow
-              </button>
+              <>
+                <button
+                  className="wsd-new-btn"
+                  onClick={() => setCarouselOpen(true)}
+                  style={{ marginRight: "10px", background: "rgba(45,212,191,0.1)", borderColor: "rgba(45,212,191,0.3)", color: "rgba(94,234,212,0.95)" }}
+                >
+                  New carousel
+                </button>
+                <button className="wsd-new-btn" onClick={handleCreate}>
+                  <PlusIcon />
+                  New workflow
+                </button>
+              </>
             ) : (
               <button className="wsd-new-btn" onClick={() => setAuthModalOpen(true)}>
                 Sign in
@@ -740,6 +752,8 @@ export default function WorkflowDashboard() {
         </section>
 
       </div>
+
+      {carouselOpen && <CarouselBriefModal onClose={() => setCarouselOpen(false)} />}
     </div>
   );
 }
