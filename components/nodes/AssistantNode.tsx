@@ -14,7 +14,12 @@ type AssistantNodeType = Node<NodeData, "assistantNode">;
 const MODELS = [
   { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
   { id: "claude-haiku-4-5", label: "Claude Haiku 4.5" },
+  // Run on the CLIs installed on this machine — no Kie.ai key needed.
+  { id: "claude-cli", label: "Claude CLI (local)" },
+  { id: "codex-cli", label: "Codex CLI (local)" },
 ];
+
+const LOCAL_CLI_MODEL_IDS = ["claude-cli", "codex-cli"];
 
 export default function AssistantNode({ id, data, selected }: NodeProps<AssistantNodeType>) {
   const readOnly = useReadOnly();
@@ -405,7 +410,7 @@ export default function AssistantNode({ id, data, selected }: NodeProps<Assistan
                 Stop
               </button>
             ) : (
-              <GenerateButton onClick={handleGenerate} disabled={!hasPrompt || kieKeySet === false} />
+              <GenerateButton onClick={handleGenerate} disabled={!hasPrompt || (kieKeySet === false && !LOCAL_CLI_MODEL_IDS.includes(model))} />
             ))}
           </div>
         </div>

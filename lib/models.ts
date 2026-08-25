@@ -37,6 +37,15 @@ export const MODEL_GROUPS: ModelGroup[] = [
       { id: "azure-auto", label: "Azure Auto", desc: "Router" },
     ],
   },
+  // Run on the `claude` / `codex` CLIs installed on this machine, using their own
+  // login instead of API credits — see lib/localCli.ts.
+  {
+    label: "Local CLI",
+    models: [
+      { id: "claude-cli", label: "Claude CLI", desc: "Terminal" },
+      { id: "codex-cli",  label: "Codex CLI",  desc: "Terminal" },
+    ],
+  },
 ];
 
 export const MODELS: Model[] = MODEL_GROUPS.flatMap(g => g.models);

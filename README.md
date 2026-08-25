@@ -260,6 +260,51 @@ In **Settings → Image Models**, set GPT Image 2's provider toggle to **Codex C
 
 ---
 
+# 🖥️ Local CLI assistant (optional — run the Assistant on your own subscriptions)
+
+The **Assistant** (⌘K panel, `/chat`, and the workflow Assistant node) can also run
+on the `claude` and `codex` CLIs installed on your own machine, instead of spending
+Kie.ai credits. Pick **Claude CLI** or **Codex CLI** under **Local CLI** in the
+Assistant's model menu.
+
+Like the Codex CLI image backend above, this is a single shared login on the machine
+running the server — not a per-user API key — so it's meant for local / self-hosted
+single-user setups. Both CLIs are launched with no tool access (`--tools ""` for
+Claude, `--sandbox read-only` for Codex) and from a temp directory, so they can't
+read or write the project they're serving.
+
+### 1. Install the CLIs
+
+```bash
+npm install -g @anthropic-ai/claude-code   # Claude CLI
+npm install -g @openai/codex               # Codex CLI (ChatGPT)
+```
+
+### 2. Log in
+
+Run each one once in a terminal on that machine and sign in:
+
+```bash
+claude        # Claude Pro / Max, or an Anthropic API key
+codex login   # ChatGPT Plus/Pro/Team/Enterprise
+```
+
+**Settings → API Keys → Local CLI** shows **INSTALLED** for each binary it can find.
+
+### 3. Optional environment variables
+
+Both binaries are looked up on `PATH`. Override only if needed:
+
+```env
+CLAUDE_CLI_PATH=/usr/local/bin/claude
+CODEX_CLI_PATH=/usr/local/bin/codex
+# Model each CLI should use (defaults to whatever the CLI is configured with)
+CLAUDE_CLI_MODEL=sonnet
+CODEX_CLI_MODEL=gpt-5-codex
+```
+
+---
+
 # 🌍 Deployment
 
 Recommended platforms:
