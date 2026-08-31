@@ -42,6 +42,7 @@ export interface NodeData extends Record<string, unknown> {
   title?: string;
   subtitle?: string;
   hook?: boolean;           // opening slide: title only, centred
+  textPreset?: string;      // key into SLIDE_PRESETS — the carousel template's look
   slideUrl?: string;
   // image (input or output)
   imageUrl?: string;

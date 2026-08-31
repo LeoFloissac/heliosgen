@@ -5,30 +5,18 @@
 // black outline, laid over the generated image. Text is drawn as SVG (librsvg
 // honours `paint-order: stroke`, which is what gives the outline) and composited
 // with sharp, the same library r2.ts already uses.
+//
+// The numbers that used to live here now come from a SlidePreset, so a carousel
+// template can pick its own look. The "onceaday" preset reproduces the original
+// layout exactly.
 // ─────────────────────────────────────────────────────────────────────────────
 import sharp from "sharp";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getSlidePreset, type SlidePreset } from "./slidePresets";
 
 export const SLIDE_WIDTH = 1440;
-
-const TEXT_WIDTH_RATIO = 0.70;   // wrapping width for a regular slide
-const HOOK_WIDTH_RATIO = 0.68;   // the opening slide gets its own, slightly tighter
-const MARGIN = 70;
-
-const TITLE_SIZE = 76, TITLE_STROKE = 8, TITLE_LEADING = 92;
-const SUB_SIZE = 46, SUB_STROKE = 6, SUB_LEADING = 60;
-const TITLE_TO_SUB_GAP = 18;
-
-const TITLE_TOP_RATIO = 0.14;    // where the first title line sits on a regular slide
-const HOOK_TOP_RATIO = 0.30;     // …and on the opening slide
-
-const ASSET_WIDTH = 640;
-const ASSET_OFFSET = { x: 95, y: 52 };
-const ASSET_GAP = 22;            // below the last line of text
-
-const FONT_FAMILY = "Arimo";     // metric-compatible with Arial, like Liberation Sans
 
 /**
  * librsvg resolves fonts through fontconfig, which only looks at system
@@ -58,13 +46,13 @@ function bootstrapFontconfig(): void {
 bootstrapFontconfig();
 
 /** Width of one line, measured with the same font file the SVG will be drawn in. */
-async function measure(text: string, size: number, bold: boolean): Promise<number> {
+async function measure(text: string, size: number, bold: boolean, preset: SlidePreset): Promise<number> {
   if (!text) return 0;
   const meta = await sharp({
     text: {
       text,
-      font: `${FONT_FAMILY} ${bold ? "Bold " : ""}${size}`,
-      fontfile: join(process.cwd(), "public", "fonts", "Arimo-Variable.ttf"),
+      font: `${preset.fontFamily} ${bold ? "Bold " : ""}${size}`,
+      fontfile: join(process.cwd(), "public", "fonts", preset.fontFile),
       rgba: true,
     },
   }).metadata();
@@ -72,14 +60,20 @@ async function measure(text: string, size: number, bold: boolean): Promise<numbe
 }
 
 /** Greedy word wrap — the same rule as the Pillow original. */
-async function wrap(text: string, size: number, bold: boolean, maxWidth: number): Promise<string[]> {
+async function wrap(
+  text: string,
+  size: number,
+  bold: boolean,
+  maxWidth: number,
+  preset: SlidePreset,
+): Promise<string[]> {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = "";
 
   for (const word of words) {
     const candidate = current ? `${current} ${word}` : word;
-    if (await measure(candidate, size, bold) <= maxWidth) {
+    if (await measure(candidate, size, bold, preset) <= maxWidth) {
       current = candidate;
     } else {
       if (current) lines.push(current);
@@ -101,71 +95,93 @@ export type SlideText = {
 };
 
 /**
- * Builds the text layer and reports where it ends, so the caller knows where an
- * asset (logo, badge, screenshot) can be dropped underneath it.
+ * Builds the text layer and reports the band it occupies, so the caller knows
+ * where an asset (logo, badge, screenshot) can be dropped clear of it.
+ *
+ * Lines are wrapped before anything is positioned, because a bottom-anchored
+ * preset needs the height of the whole block to know where it starts.
  */
 export async function buildTextLayer(
   text: SlideText,
   height: number,
-): Promise<{ svg: string; textBottom: number }> {
-  const maxWidth = Math.round(SLIDE_WIDTH * (text.hook ? HOOK_WIDTH_RATIO : TEXT_WIDTH_RATIO)) - MARGIN;
+  preset: SlidePreset = getSlidePreset(),
+): Promise<{ svg: string; textTop: number; textBottom: number }> {
+  const titleStyle = `font-family:'${preset.fontFamily}';font-weight:700;font-size:${preset.titleSize}px;fill:${preset.fill};stroke:${preset.strokeColor};stroke-width:${preset.titleStroke}px;paint-order:stroke;`;
+  const subStyle = `font-family:'${preset.fontFamily}';font-weight:400;font-size:${preset.subSize}px;fill:${preset.fill};stroke:${preset.strokeColor};stroke-width:${preset.subStroke}px;paint-order:stroke;`;
+
+  // The opening slide is always centred, whatever the preset does elsewhere.
+  const centred = text.hook || preset.align === "center";
+  const wrapWidth = text.hook
+    ? Math.round(SLIDE_WIDTH * preset.hookWidthRatio)
+    : Math.round(SLIDE_WIDTH * preset.textWidthRatio) - preset.margin;
+
+  const titleLines = await wrap(text.title, preset.titleSize, true, wrapWidth, preset);
+  const subLines = !text.hook && text.subtitle
+    ? await wrap(text.subtitle, preset.subSize, false, wrapWidth, preset)
+    : [];
+
+  const blockHeight =
+    titleLines.length * preset.titleLeading +
+    (subLines.length ? preset.titleToSubGap + subLines.length * preset.subLeading : 0);
+
+  const ratio = text.hook ? preset.hookTopRatio : preset.titleTopRatio;
+  const anchored = Math.round(height * ratio);
+  const textTop = preset.anchor === "bottom" ? anchored - blockHeight : anchored;
+
   const parts: string[] = [];
+  let y = textTop;
 
-  const titleStyle = `font-family:'${FONT_FAMILY}';font-weight:700;font-size:${TITLE_SIZE}px;fill:#fff;stroke:#000;stroke-width:${TITLE_STROKE}px;paint-order:stroke;`;
-  const subStyle = `font-family:'${FONT_FAMILY}';font-weight:400;font-size:${SUB_SIZE}px;fill:#fff;stroke:#000;stroke-width:${SUB_STROKE}px;paint-order:stroke;`;
+  const emit = async (line: string, size: number, bold: boolean, style: string, leading: number) => {
+    const x = centred
+      ? Math.round((SLIDE_WIDTH - (await measure(line, size, bold, preset))) / 2)
+      : preset.margin;
+    parts.push(`<text x="${x}" y="${y + size}" style="${style}">${escapeXml(line)}</text>`);
+    y += leading;
+  };
 
-  let y: number;
-
-  if (text.hook) {
-    y = Math.round(height * HOOK_TOP_RATIO);
-    for (const line of await wrap(text.title, TITLE_SIZE, true, Math.round(SLIDE_WIDTH * HOOK_WIDTH_RATIO))) {
-      const w = await measure(line, TITLE_SIZE, true);
-      parts.push(`<text x="${Math.round((SLIDE_WIDTH - w) / 2)}" y="${y + TITLE_SIZE}" style="${titleStyle}">${escapeXml(line)}</text>`);
-      y += TITLE_LEADING;
-    }
-  } else {
-    y = Math.round(height * TITLE_TOP_RATIO);
-    for (const line of await wrap(text.title, TITLE_SIZE, true, maxWidth)) {
-      parts.push(`<text x="${MARGIN}" y="${y + TITLE_SIZE}" style="${titleStyle}">${escapeXml(line)}</text>`);
-      y += TITLE_LEADING;
-    }
-    if (text.subtitle) {
-      y += TITLE_TO_SUB_GAP;
-      for (const line of await wrap(text.subtitle, SUB_SIZE, false, maxWidth)) {
-        parts.push(`<text x="${MARGIN}" y="${y + SUB_SIZE}" style="${subStyle}">${escapeXml(line)}</text>`);
-        y += SUB_LEADING;
-      }
-    }
+  for (const line of titleLines) await emit(line, preset.titleSize, true, titleStyle, preset.titleLeading);
+  if (subLines.length) {
+    y += preset.titleToSubGap;
+    for (const line of subLines) await emit(line, preset.subSize, false, subStyle, preset.subLeading);
   }
 
   return {
     svg: `<svg width="${SLIDE_WIDTH}" height="${height}" xmlns="http://www.w3.org/2000/svg">${parts.join("")}</svg>`,
+    textTop,
     textBottom: y,
   };
 }
 
 /**
  * Composes one slide: image resized to the carousel width, text layer on top,
- * and an optional asset (App Store badge, logo, screenshot) below the text.
+ * and an optional asset (App Store badge, logo, screenshot) clear of the text —
+ * below it, or above it when the preset anchors the text to the bottom.
  */
 export async function composeSlide(opts: {
   image: Buffer;
   text: SlideText;
   asset?: Buffer;
+  preset?: SlidePreset;
 }): Promise<Buffer> {
+  const preset = opts.preset ?? getSlidePreset();
   const base = await sharp(opts.image).resize(SLIDE_WIDTH).toBuffer();
   const height = (await sharp(base).metadata()).height ?? 0;
 
-  const { svg, textBottom } = await buildTextLayer(opts.text, height);
+  const { svg, textTop, textBottom } = await buildTextLayer(opts.text, height, preset);
   const layers: sharp.OverlayOptions[] = [{ input: Buffer.from(svg), top: 0, left: 0 }];
 
   if (opts.asset) {
-    const asset = await sharp(opts.asset).resize(ASSET_WIDTH).png().toBuffer();
-    const top = textBottom + ASSET_GAP + ASSET_OFFSET.y;
+    const asset = await sharp(opts.asset).resize(preset.assetWidth).png().toBuffer();
     const assetHeight = (await sharp(asset).metadata()).height ?? 0;
+    const top = preset.anchor === "bottom"
+      ? textTop - preset.assetGap - preset.assetOffset.y - assetHeight
+      : textBottom + preset.assetGap + preset.assetOffset.y;
+    const left = preset.align === "center"
+      ? Math.round((SLIDE_WIDTH - preset.assetWidth) / 2)
+      : preset.margin + preset.assetOffset.x;
     // Skip it rather than letting sharp throw when the text ran long.
-    if (top + assetHeight <= height) {
-      layers.push({ input: asset, top, left: MARGIN + ASSET_OFFSET.x });
+    if (top >= 0 && top + assetHeight <= height) {
+      layers.push({ input: asset, top, left });
     }
   }
 

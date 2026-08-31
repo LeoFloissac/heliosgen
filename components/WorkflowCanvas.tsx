@@ -42,6 +42,7 @@ import SelectionToolbar from "./SelectionToolbar";
 import CanvasToolbar from "./CanvasToolbar";
 import AddNodeMenu from "./AddNodeMenu";
 import ShareModal from "./ShareModal";
+import { composedSlideCount, downloadSlides } from "@/lib/downloadSlides";
 import { MessageSquare, Sparkles, Clapperboard } from "lucide-react";
 
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
@@ -948,6 +949,7 @@ export default function WorkflowCanvas() {
   const activeSpaceId = useWorkflowStore((s) => s.activeSpaceId);
   const activeSpace = useWorkflowStore((s) => s.spaces.find((sp) => sp.id === s.activeSpaceId));
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [downloadingSlides, setDownloadingSlides] = useState(false);
 
   // ── Alignment snap guides ─────────────────────────────────────────────────────
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
@@ -1122,6 +1124,22 @@ export default function WorkflowCanvas() {
 
   const setAuthModalOpen = useWorkflowStore((s) => s.setAuthModalOpen);
   const addToast   = useWorkflowStore((s) => s.addToast);
+
+  /** Saves every composed slide as one numbered zip — the carousel's deliverable. */
+  const handleDownloadSlides = async () => {
+    if (downloadingSlides) return;
+    setDownloadingSlides(true);
+    try {
+      const { downloaded, missing } = await downloadSlides(nodes, activeSpace?.name ?? "carrousel");
+      if (downloaded === 0) addToast("Aucune slide composée à télécharger.", "error");
+      else if (missing > 0) addToast(`${downloaded} slides téléchargées — ${missing} pas encore composée(s).`, "info");
+      else addToast(`${downloaded} slides téléchargées.`, "success");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setDownloadingSlides(false);
+    }
+  };
   const kieKeySet  = useWorkflowStore((s) => s.kieKeySet);
 
   const runAll = useCallback(async () => {
@@ -1680,6 +1698,9 @@ export default function WorkflowCanvas() {
           onOpenSettings={() => setSettingsOpen(true)}
           onShare={() => setShareModalOpen(true)}
           isPublic={activeSpace?.isPublic ?? false}
+          slideCount={composedSlideCount(nodes)}
+          downloadingSlides={downloadingSlides}
+          onDownloadSlides={handleDownloadSlides}
         />
 
         {shareModalOpen && (

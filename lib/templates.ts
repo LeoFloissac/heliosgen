@@ -274,19 +274,36 @@ export function makeUGCTemplate(): {
 //   IG1  IG2  IG3  …     ← y=0
 //   SL1  SL2  SL3  …     ← y=560   (slide node: title/subtitle over the image)
 //
-// The brand asset sits on the left as an empty image input — drop a PNG on it —
-// and is wired to whichever slides the plan flagged. The caption rides along in
-// a text node so it stays with the workflow that produced it.
+// To the left sit the pieces shared by every slide: the caption, the persona's
+// reference images — wired into every image generator, which is what keeps it
+// the same person from slide to slide — and the app badge, wired to whichever
+// slide the plan flagged as the call to action.
 
 const CAROUSEL_STRIDE_X = 380;
+const CAROUSEL_REF_STRIDE_Y = 300;
 
-export function makeCarouselTemplate(plan: CarouselPlan): {
+export function makeCarouselTemplate(
+  plan: CarouselPlan,
+  opts: {
+    /** Picked per carousel, not stored on the template. */
+    aspectRatio: string;
+    imageModel: string;
+    /** Key into SLIDE_PRESETS — the look every slide node renders with. */
+    textPreset: string;
+    /** Reference images of the persona, fed to every image generator. */
+    personaRefs?: string[];
+    /** App Store badge, pasted onto the call-to-action slide. */
+    badgeUrl?: string;
+  },
+): {
   nodes: Node<NodeData>[];
   edges: Edge[];
   nodeCounters: Record<string, number>;
 } {
   const nodes: Node<NodeData>[] = [];
   const edges: Edge[] = [];
+
+  const personaRefs = opts.personaRefs?.filter(Boolean) ?? [];
   const assetId = "car-asset";
   let assetUsed = false;
 
@@ -312,9 +329,9 @@ export function makeCarouselTemplate(plan: CarouselPlan): {
       data: {
         label: `Image Generator #${i + 1}`,
         status: "idle",
-        model: "gpt-image-2",
-        aspectRatio: "4:3",
-        quality: "1k",
+        model: opts.imageModel,
+        aspectRatio: opts.aspectRatio,
+        quality: "2k",
       },
     });
 
@@ -329,6 +346,7 @@ export function makeCarouselTemplate(plan: CarouselPlan): {
         title: slide.title,
         subtitle: slide.subtitle,
         hook: slide.hook,
+        textPreset: opts.textPreset,
       },
     });
 
@@ -350,6 +368,17 @@ export function makeCarouselTemplate(plan: CarouselPlan): {
       style: edgeStyle("image"),
     });
 
+    personaRefs.forEach((_, r) => {
+      edges.push({
+        id: `car-e-ref${r + 1}-ig${i + 1}`,
+        source: `car-ref-${r + 1}`,
+        target: genId,
+        targetHandle: "image",
+        animated: false,
+        style: edgeStyle("image"),
+      });
+    });
+
     if (slide.asset) {
       assetUsed = true;
       edges.push({
@@ -363,13 +392,32 @@ export function makeCarouselTemplate(plan: CarouselPlan): {
     }
   });
 
+  personaRefs.forEach((url, r) => {
+    nodes.push({
+      id: `car-ref-${r + 1}`,
+      type: "imageInputNode",
+      position: { x: -380, y: r * CAROUSEL_REF_STRIDE_Y },
+      style: { width: 260 },
+      data: {
+        label: personaRefs.length > 1 ? `Persona #${r + 1}` : "Persona",
+        status: "idle",
+        r2Url: url,
+      },
+    });
+  });
+
+  // Without a badge on file the node is left empty — drop a PNG on it.
   if (assetUsed) {
     nodes.push({
       id: assetId,
       type: "imageInputNode",
-      position: { x: -380, y: 560 },
+      position: { x: -760, y: 560 },
       style: { width: 260 },
-      data: { label: "Brand asset", status: "idle" },
+      data: {
+        label: "Brand asset",
+        status: "idle",
+        ...(opts.badgeUrl ? { r2Url: opts.badgeUrl } : {}),
+      },
     });
   }
 
@@ -377,7 +425,7 @@ export function makeCarouselTemplate(plan: CarouselPlan): {
     nodes.push({
       id: "car-caption",
       type: "promptNode",
-      position: { x: -380, y: -430 },
+      position: { x: -760, y: -430 },
       style: { width: 260, height: 390 },
       data: { label: "Caption", status: "idle", prompt: plan.caption },
     });
@@ -390,7 +438,7 @@ export function makeCarouselTemplate(plan: CarouselPlan): {
       promptNode: plan.slides.length + (plan.caption ? 1 : 0),
       generateNode: plan.slides.length,
       slideNode: plan.slides.length,
-      imageInputNode: assetUsed ? 1 : 0,
+      imageInputNode: personaRefs.length + (assetUsed ? 1 : 0),
     },
   };
 }

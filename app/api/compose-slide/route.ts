@@ -1,12 +1,14 @@
 /**
  * POST /api/compose-slide
- * Body: { imageUrl: string, title: string, subtitle?: string, hook?: boolean, assetUrl?: string }
+ * Body: { imageUrl: string, title: string, subtitle?: string, hook?: boolean,
+ *         assetUrl?: string, preset?: string }
  * Burns the carousel text (and an optional brand asset) onto a generated image
  * and uploads the result. Returns: { cdnUrl: string }
  */
 import { NextRequest, NextResponse } from "next/server";
 import { uploadBuffer } from "@/lib/r2";
 import { composeSlide } from "@/lib/slideTemplate";
+import { getSlidePreset } from "@/lib/slidePresets";
 
 export const maxDuration = 60;
 
@@ -20,12 +22,13 @@ async function fetchImage(url: string, req: NextRequest): Promise<Buffer> {
 
 export async function POST(req: NextRequest) {
   try {
-    const { imageUrl, title, subtitle, hook = false, assetUrl } = (await req.json()) as {
+    const { imageUrl, title, subtitle, hook = false, assetUrl, preset } = (await req.json()) as {
       imageUrl?: string;
       title?: string;
       subtitle?: string;
       hook?: boolean;
       assetUrl?: string;
+      preset?: string;
     };
 
     if (!imageUrl) return NextResponse.json({ error: "imageUrl is required" }, { status: 400 });
@@ -40,6 +43,7 @@ export async function POST(req: NextRequest) {
       image,
       asset,
       text: { title: title.trim(), subtitle: subtitle?.trim() || undefined, hook },
+      preset: getSlidePreset(preset),
     });
 
     const cdnUrl = await uploadBuffer(slide, "image/jpeg", "slides");

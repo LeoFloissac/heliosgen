@@ -26,6 +26,7 @@ export default function SlideNode({ id, data, selected }: NodeProps<SlideNodeTyp
   const title = (data.title as string) ?? "";
   const subtitle = (data.subtitle as string) ?? "";
   const hook = (data.hook as boolean) ?? false;
+  const textPreset = data.textPreset as string | undefined;
   const slideUrl = data.slideUrl as string | undefined;
 
   /** URL of whatever is wired into a handle — image gen output or a dropped file. */
@@ -58,6 +59,7 @@ export default function SlideNode({ id, data, selected }: NodeProps<SlideNodeTyp
           title,
           subtitle,
           hook,
+          preset: textPreset,
         }),
       });
       const json = await res.json();

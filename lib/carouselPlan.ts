@@ -15,6 +15,8 @@ export type CarouselSlide = {
 
 export type CarouselPlan = {
   theme: string;
+  /** The angle covered, in one line — recorded so the template won't repeat it. */
+  angle: string;
   /** The TikTok caption — the equivalent of the legende.md kept next to the slides. */
   caption: string;
   slides: CarouselSlide[];
@@ -59,8 +61,11 @@ export function parseCarouselPlan(reply: string): CarouselPlan {
     };
   });
 
+  const theme = plan.theme?.trim() || "Carousel";
+
   return {
-    theme: plan.theme?.trim() || "Carousel",
+    theme,
+    angle: plan.angle?.trim() || theme,
     caption: plan.caption?.trim() || "",
     slides,
   };

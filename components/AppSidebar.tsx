@@ -11,6 +11,7 @@ import { useFolderStore } from "@/lib/folderStore";
 import type { User } from "@supabase/supabase-js";
 import {
   Workflow,
+  GalleryHorizontalEnd,
   Image as ImageIcon,
   Video as VideoIcon,
   Package,
@@ -841,6 +842,7 @@ export function AppSidebar() {
     { label: "Image", href: `/gallery?tab=images${folderParam}`, icon: ImageIcon, active: pathname === "/gallery" && tab === "images" },
     { label: "Video", href: `/gallery?tab=videos${folderParam}`, icon: VideoIcon, active: pathname === "/gallery" && tab === "videos" },
     { label: "Workflow", href: "/workflow", icon: Workflow, active: pathname === "/workflow" || (pathname.startsWith("/workflow/") && pathname !== "/workflow") },
+    { label: "Carousels", href: "/carousels", icon: GalleryHorizontalEnd, active: pathname === "/carousels" },
     { label: "Assets", href: "#", icon: Package, active: false, disabled: true },
     { label: "Chat", href: "/chat", icon: MessageSquare, active: pathname === "/chat" },
     { label: "Settings", href: "#", icon: Settings, active: false, onClick: (e: React.MouseEvent) => { e.preventDefault(); if (user || process.env.NEXT_PUBLIC_GUEST_MODE === "true") setSettingsOpen(true); else setAuthModalOpen(true); } },

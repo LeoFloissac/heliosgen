@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import {
   Plus, MousePointer2, Hand, Scissors, LayoutTemplate,
-  MessageSquare, Undo2, Redo2, Share2,
+  MessageSquare, Undo2, Redo2, Share2, Download,
 } from "lucide-react";
 
 type ToolId = "select" | "hand" | "cut" | "frame" | "comment";
@@ -18,6 +18,10 @@ interface CanvasToolbarProps {
   onOpenSettings?: () => void;
   onShare?: () => void;
   isPublic?: boolean;
+  /** Number of composed slides — the download button only appears above zero. */
+  slideCount?: number;
+  downloadingSlides?: boolean;
+  onDownloadSlides?: () => void;
 }
 
 function Divider() {
@@ -75,6 +79,9 @@ export default function CanvasToolbar({
   canRedo = false,
   onShare,
   isPublic = false,
+  slideCount = 0,
+  downloadingSlides = false,
+  onDownloadSlides,
 }: CanvasToolbarProps) {
   const [internalTool, setInternalTool] = useState<ToolId>("select");
   const [addHovered, setAddHovered] = useState(false);
@@ -141,6 +148,18 @@ export default function CanvasToolbar({
       <Btn id="toolbar-redo" title="Redo (⌘⇧Z)" dimmed={!canRedo} onClick={() => onRedo?.()}>
         <Redo2 size={15} strokeWidth={1.8} />
       </Btn>
+
+      {/* Carousel only — appears once at least one slide has been composed. */}
+      {slideCount > 0 && (
+        <Btn
+          id="toolbar-download-slides"
+          title={`Télécharger les ${slideCount} slide${slideCount > 1 ? "s" : ""} (zip numéroté)`}
+          dimmed={downloadingSlides}
+          onClick={() => { if (!downloadingSlides) onDownloadSlides?.(); }}
+        >
+          <Download size={15} strokeWidth={1.8} />
+        </Btn>
+      )}
 
       {/* ── Bottom section: share ── */}
       <span style={{
